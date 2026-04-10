@@ -1,0 +1,81 @@
+<div class="loregen-settings">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>LoreGen</b>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content">
+            <!-- Keyword input -->
+            <div class="loregen-keyword-row">
+                <input id="loregen_keyword_input" type="text" class="text_pole" placeholder="Enter keyword (character, place, etc.)" />
+                <button id="loregen_generate_btn" class="menu_button" title="Generate lorebook entry for this keyword">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Generate
+                </button>
+            </div>
+
+            <hr />
+
+            <!-- Target lorebook -->
+            <div class="loregen-setting-row">
+                <label for="loregen_target_lorebook">Target Lorebook</label>
+                <select id="loregen_target_lorebook" class="text_pole">
+                    <option value="">Chat Lorebook (auto)</option>
+                </select>
+            </div>
+
+            <!-- Connection profiles -->
+            <div class="loregen-setting-row">
+                <label for="loregen_extraction_profile">Extraction Profile</label>
+                <select id="loregen_extraction_profile" class="text_pole">
+                    <option value="">Use current connection</option>
+                </select>
+            </div>
+            <div class="loregen-setting-row">
+                <label for="loregen_backup_profile">Backup Profile</label>
+                <select id="loregen_backup_profile" class="text_pole">
+                    <option value="">None</option>
+                </select>
+            </div>
+
+            <hr />
+
+            <!-- Max entry size -->
+            <div class="loregen-setting-row">
+                <label for="loregen_max_entry_size">Max Entry Size (chars)</label>
+                <input id="loregen_max_entry_size" type="number" class="text_pole" min="100" max="5000" step="50" />
+            </div>
+
+            <!-- Max context size -->
+            <div class="loregen-setting-row">
+                <label for="loregen_max_context_size">Max Context / Batch (chars)</label>
+                <input id="loregen_max_context_size" type="number" class="text_pole" min="1000" max="100000" step="1000" />
+            </div>
+
+            <!-- Context window -->
+            <div class="loregen-setting-row">
+                <label for="loregen_context_window">Context Window (msgs before/after)</label>
+                <input id="loregen_context_window" type="number" class="text_pole" min="0" max="10" step="1" />
+            </div>
+
+            <hr />
+
+            <!-- Keyword history -->
+            <small>Processed Keywords</small>
+            <div id="loregen_keyword_history" class="loregen-keyword-history">
+                <span style="opacity:0.5; font-size:0.85em;">No keywords processed yet.</span>
+            </div>
+
+            <!-- Streaming console -->
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+                <small>LLM Output</small>
+                <button id="loregen_clear_console" class="menu_button" title="Clear console" style="padding:2px 6px; font-size:0.75em;">
+                    <i class="fa-solid fa-eraser"></i>
+                </button>
+            </div>
+            <div id="loregen_console" class="loregen-console"></div>
+
+            <!-- Status -->
+            <div id="loregen_status" class="loregen-status"></div>
+        </div>
+    </div>
+</div>

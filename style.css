@@ -1,0 +1,173 @@
+/* LoreGen Extension Styles */
+
+.loregen-settings {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.loregen-keyword-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.loregen-keyword-row input {
+    flex: 1;
+}
+
+.loregen-keyword-row button {
+    white-space: nowrap;
+}
+
+.loregen-setting-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.loregen-setting-row label {
+    min-width: 120px;
+    font-size: 0.9em;
+}
+
+.loregen-setting-row input[type="number"],
+.loregen-setting-row select {
+    flex: 1;
+    max-width: 200px;
+}
+
+.loregen-status {
+    font-size: 0.85em;
+    padding: 4px 8px;
+    border-radius: 4px;
+    opacity: 0.8;
+}
+
+.loregen-status.active {
+    opacity: 1;
+    font-weight: bold;
+}
+
+.loregen-keyword-history {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.loregen-keyword-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.9em;
+    background: var(--SmartThemeBlurTintColor);
+}
+
+.loregen-keyword-item .keyword-name {
+    flex: 1;
+    font-weight: 600;
+}
+
+.loregen-keyword-item .keyword-count {
+    font-size: 0.8em;
+    opacity: 0.7;
+}
+
+.loregen-keyword-item button {
+    padding: 2px 6px;
+    font-size: 0.8em;
+}
+
+.loregen-console {
+    background: var(--SmartThemeBlurTintColor, #1a1a2e);
+    border: 1px solid var(--SmartThemeBorderColor, #333);
+    border-radius: 4px;
+    padding: 8px;
+    font-family: monospace;
+    font-size: 0.8em;
+    line-height: 1.4;
+    max-height: 250px;
+    min-height: 60px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--SmartThemeBodyColor, #ccc);
+}
+
+.loregen-console:empty::before {
+    content: 'Waiting for extraction...';
+    opacity: 0.4;
+    font-style: italic;
+}
+
+.loregen-console .think-block {
+    color: var(--SmartThemeQuoteColor, #888);
+    opacity: 0.7;
+}
+
+.loregen-console .output-block {
+    color: var(--SmartThemeEmColor, #7cb7ff);
+}
+
+.loregen-console .info-line {
+    color: var(--SmartThemeBodyColor, #aaa);
+    opacity: 0.6;
+    font-style: italic;
+}
+
+.loregen-confirm-content {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 0;
+}
+
+.loregen-confirm-content .confirm-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.loregen-confirm-content .confirm-label {
+    font-weight: 600;
+    opacity: 0.8;
+}
+
+.loregen-confirm-content .confirm-value {
+    text-align: right;
+}
+
+.loregen-multi-match {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 0;
+}
+
+.loregen-match-option {
+    padding: 8px;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.loregen-match-option:hover {
+    background: var(--SmartThemeBlurTintColor);
+}
+
+.loregen-match-option .match-title {
+    font-weight: 600;
+}
+
+.loregen-match-option .match-snippet {
+    font-size: 0.85em;
+    opacity: 0.7;
+    margin-top: 4px;
+    max-height: 3em;
+    overflow: hidden;
+}
