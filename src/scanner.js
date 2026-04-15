@@ -44,21 +44,33 @@ function formatMessage(msg, idx) {
 }
 
 /**
- * Scan chat messages for a keyword, respecting processed-message history and context window.
+ * Build a combined word-boundary regex that matches any of the given keywords.
+ * Also matches possessive forms (e.g. "Ash's") since \b treats apostrophes as word boundaries.
+ * @param {string[]} keywords
+ * @returns {RegExp}
+ */
+function buildKeywordRegex(keywords) {
+    const escaped = keywords.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const pattern = escaped.length === 1
+        ? `\\b${escaped[0]}\\b`
+        : `\\b(?:${escaped.join('|')})\\b`;
+    return new RegExp(pattern, 'i');
+}
+
+/**
+ * Scan chat messages for keywords, respecting processed-message history and context window.
  *
- * @param {string} keyword - The keyword to scan for
+ * @param {string[]} keywords - Keywords to scan for (first is primary, used for processed-message tracking)
  * @param {object} options
  * @param {number} options.contextWindow - Messages before/after each match to include
  * @returns {{ messages: Array<{idx: number, text: string}>, matchIndices: number[], totalMatches: number, newMatches: number, formattedText: string }}
  */
-export function scanMessages(keyword, { contextWindow = 1 } = {}) {
+export function scanMessages(keywords, { contextWindow = 1 } = {}) {
     const context = getContext();
     const chat = context.chat || [];
-    const processedSet = getProcessedIndices(keyword);
-
-    // Word-boundary regex: case-insensitive, whole word only
-    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const wordRegex = new RegExp(`\\b${escaped}\\b`, 'i');
+    const primaryKeyword = keywords[0];
+    const processedSet = getProcessedIndices(primaryKeyword);
+    const wordRegex = buildKeywordRegex(keywords);
 
     const matchIndices = [];
     for (let i = 0; i < chat.length; i++) {
@@ -90,7 +102,6 @@ export function scanMessages(keyword, { contextWindow = 1 } = {}) {
 
     const formattedText = messages.map(m => m.text).join('\n');
 
-    // Count total matches (including previously processed)
     let totalMatches = 0;
     for (let i = 0; i < chat.length; i++) {
         if (chat[i]?.mes && wordRegex.test(chat[i].mes)) {

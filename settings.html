@@ -7,7 +7,7 @@
         <div class="inline-drawer-content">
             <!-- Keyword input -->
             <div class="loregen-keyword-row">
-                <input id="loregen_keyword_input" type="text" class="text_pole" placeholder="Enter keyword (character, place, etc.)" />
+                <input id="loregen_keyword_input" type="text" class="text_pole" placeholder="Keywords, comma-separated (e.g. Ashley, Ash)" />
                 <button id="loregen_generate_btn" class="menu_button" title="Generate lorebook entry for this keyword">
                     <i class="fa-solid fa-wand-magic-sparkles"></i> Generate
                 </button>
@@ -38,6 +38,20 @@
             </div>
 
             <hr />
+
+            <!-- Streaming -->
+            <div class="loregen-setting-row">
+                <label class="checkbox_label" for="loregen_streaming_enabled">
+                    <input id="loregen_streaming_enabled" type="checkbox" />
+                    Use streaming API
+                </label>
+            </div>
+            <div class="loregen-setting-row">
+                <label class="checkbox_label" for="loregen_console_output_enabled">
+                    <input id="loregen_console_output_enabled" type="checkbox" />
+                    Show LLM output in console
+                </label>
+            </div>
 
             <!-- Max entry size -->
             <div class="loregen-setting-row">

@@ -73,11 +73,12 @@ PRECISION:
 - If little information exists, write a short entry. Do NOT pad.
 
 UPDATING EXISTING ENTRIES:
-- When an <existing_entry> is provided, you are refining the profile with newly discovered permanent attributes.
-- Preserve ALL established facts from the existing entry.
+- When an <existing_entry> is provided, produce the LATEST version of the profile.
+- You MAY condense, merge, or remove redundant traits to stay within the character limit. E.g. "Brave, Courageous, Bold, Fearless" → "Brave, Fearless".
+- You MAY drop minor details to make room for more important new information.
+- You SHOULD update attributes that have changed (e.g., new rank, new scar, changed relationship).
 - ADD new permanent details discovered in the new messages.
-- If a permanent attribute has genuinely changed (e.g., lost a limb, changed rank), update it.
-- Produce a single cohesive profile, not "old + new".
+- The goal is a concise, up-to-date profile — NOT an ever-growing accumulation. A separate memory system tracks comprehensive history; this entry only needs to capture the entity's current identity at a glance.
 
 STRICT PROHIBITIONS:
 - Do NOT include ephemeral/temporary state.
@@ -135,16 +136,21 @@ export function buildSystemPrompt() {
  * Build the user prompt for a lore extraction request.
  *
  * @param {object} params
- * @param {string} params.keyword - The target keyword
+ * @param {string[]} params.keywords - Target keywords (first is primary, rest are aliases)
  * @param {string} params.messagesText - Formatted chat messages
  * @param {string} [params.existingContent] - Existing entry content if updating
  * @param {number} params.maxEntrySize - Max characters for the content field
  * @returns {string}
  */
-export function buildUserPrompt({ keyword, messagesText, existingContent, maxEntrySize }) {
+export function buildUserPrompt({ keywords, messagesText, existingContent, maxEntrySize }) {
     const parts = [];
+    const primaryKeyword = keywords[0];
 
-    parts.push(`<keyword>${keyword}</keyword>`);
+    if (keywords.length > 1) {
+        parts.push(`<keyword>${primaryKeyword}</keyword>\n<aliases>${keywords.slice(1).join(', ')}</aliases>\nThe entity may be referred to by any of these names. Build a single profile using "${primaryKeyword}" as the canonical name.`);
+    } else {
+        parts.push(`<keyword>${primaryKeyword}</keyword>`);
+    }
 
     if (existingContent) {
         parts.push(`<existing_entry>
@@ -162,7 +168,7 @@ ${messagesText}
     parts.push(OUTPUT_SCHEMA);
 
     parts.push(`Maximum content length: ${maxEntrySize} characters.`);
-    parts.push(`Build a permanent profile for "${keyword}". Extract lasting attributes only — appearance, traits, skills, relationships, rank. No events, no temporary state, no possessions. Data fields on separate lines, then a short identity blurb.`);
+    parts.push(`Build a permanent profile for "${primaryKeyword}". Extract lasting attributes only — appearance, traits, skills, relationships, rank. No events, no temporary state, no possessions. Data fields on separate lines, then a short identity blurb.`);
 
     return parts.join('\n\n');
 }

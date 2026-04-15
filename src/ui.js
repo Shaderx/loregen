@@ -27,6 +27,8 @@ export function loadSettingsUI() {
     $('#loregen_max_entry_size').val(settings.maxEntrySize);
     $('#loregen_max_context_size').val(settings.maxContextSize);
     $('#loregen_context_window').val(settings.contextWindow);
+    $('#loregen_streaming_enabled').prop('checked', settings.streamingEnabled);
+    $('#loregen_console_output_enabled').prop('checked', settings.consoleOutputEnabled);
 
     // Bind change events
     $('#loregen_max_entry_size').on('change', function () {
@@ -46,6 +48,12 @@ export function loadSettingsUI() {
     });
     $('#loregen_backup_profile').on('change', function () {
         setSetting('backupProfile', $(this).val() || '');
+    });
+    $('#loregen_streaming_enabled').on('change', function () {
+        setSetting('streamingEnabled', $(this).is(':checked'));
+    });
+    $('#loregen_console_output_enabled').on('change', function () {
+        setSetting('consoleOutputEnabled', $(this).is(':checked'));
     });
 }
 
@@ -116,7 +124,10 @@ export function refreshKeywordHistory() {
 
         $item.find('.loregen-rerun-btn').on('click', async () => {
             const { runLoreGen } = await import('./generator.js');
-            await runLoreGen(keyword);
+            runLoreGen(keyword).catch(err => {
+                console.error('[LoreGen] Generation failed:', err);
+                toastr.error(`LoreGen error: ${err.message}`);
+            });
         });
 
         $item.find('.loregen-reset-btn').on('click', async () => {
@@ -160,12 +171,18 @@ export function consoleInfo(text) {
 
 /**
  * Update the streaming console with the current LLM output.
- * Splits content into think blocks and output blocks for styling.
+ * Uses a persistent stream container to avoid cloning/rebuilding the DOM each frame.
  * @param {string} reasoning - Accumulated reasoning/think content
  * @param {string} text - Accumulated output text
  */
 export function updateConsoleStream(reasoning, text) {
     const $console = $('#loregen_console');
+    let $stream = $console.find('.loregen-stream-output');
+    if ($stream.length === 0) {
+        $stream = $('<div class="loregen-stream-output"></div>');
+        $console.append($stream);
+    }
+
     let html = '';
     if (reasoning) {
         const escaped = reasoning.replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -175,12 +192,7 @@ export function updateConsoleStream(reasoning, text) {
         const escaped = text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
         html += `<span class="output-block">${escaped}</span>`;
     }
-    // Keep any info-lines at the top, replace the rest
-    const infoLines = $console.find('.info-line').clone();
-    $console.empty();
-    $console.append(infoLines);
-    if (html) {
-        $console.append(html);
-    }
+
+    $stream[0].innerHTML = html;
     $console.scrollTop($console[0]?.scrollHeight || 0);
 }

@@ -24,10 +24,13 @@ function registerSlashCommands() {
                     toastr.warning('Please provide a keyword. Usage: /loregen keyword');
                     return '';
                 }
-                await runLoreGen(trimmed);
+                runLoreGen(trimmed).catch(err => {
+                    console.error('[LoreGen] Generation failed:', err);
+                    toastr.error(`LoreGen error: ${err.message}`);
+                });
                 return '';
             },
-            helpString: 'Generate or update a lorebook entry for a keyword. Usage: /loregen Marcus',
+            helpString: 'Generate or update a lorebook entry. Comma-separated for aliases. Usage: /loregen Ashley, Ash',
         }),
     );
 
@@ -43,7 +46,7 @@ function registerSlashCommands() {
                 await resetKeyword(trimmed);
                 return '';
             },
-            helpString: 'Clear processed message history for a keyword so /loregen re-scans from scratch. Usage: /loregen-reset Marcus',
+            helpString: 'Clear processed message history for a keyword so /loregen re-scans from scratch. Usage: /loregen-reset Ashley',
         }),
     );
 }
@@ -59,13 +62,16 @@ jQuery(async () => {
 
     registerSlashCommands();
 
-    $('#loregen_generate_btn').on('click', async () => {
+    $('#loregen_generate_btn').on('click', () => {
         const keyword = $('#loregen_keyword_input').val()?.trim();
         if (!keyword) {
             toastr.warning('Enter a keyword first.');
             return;
         }
-        await runLoreGen(keyword);
+        runLoreGen(keyword).catch(err => {
+            console.error('[LoreGen] Generation failed:', err);
+            toastr.error(`LoreGen error: ${err.message}`);
+        });
     });
 
     $('#loregen_clear_console').on('click', () => clearConsole());

@@ -35,22 +35,22 @@ export async function resolveTargetLorebook() {
 }
 
 /**
- * Find existing lorebook entries whose key array contains the keyword.
- * @param {string} keyword
+ * Find existing lorebook entries whose key array contains any of the given keywords.
+ * @param {string[]} keywords - Keywords to match against entry keys
  * @param {string} lorebookName
  * @returns {Promise<Array<object>>} Matching entries (may be empty)
  */
-export async function findExistingEntry(keyword, lorebookName) {
+export async function findExistingEntry(keywords, lorebookName) {
     const data = await loadWorldInfo(lorebookName);
     if (!data?.entries) return [];
 
-    const keywordLower = keyword.toLowerCase();
+    const keywordSet = new Set(keywords.map(k => k.toLowerCase()));
     const matches = [];
 
     for (const [uid, entry] of Object.entries(data.entries)) {
         if (!entry?.key || !Array.isArray(entry.key)) continue;
         const hasMatch = entry.key.some(k =>
-            typeof k === 'string' && k.toLowerCase() === keywordLower,
+            typeof k === 'string' && keywordSet.has(k.toLowerCase()),
         );
         if (hasMatch) {
             matches.push({ ...entry, uid: parseInt(uid, 10) });
@@ -62,13 +62,13 @@ export async function findExistingEntry(keyword, lorebookName) {
 
 /**
  * Write (create or update) a lorebook entry.
- * @param {string} keyword - The keyword
+ * @param {string[]} keywords - All keywords (first is primary)
  * @param {string} lorebookName - Target lorebook name
  * @param {object} result - Parsed LLM result { key, keysecondary, comment, content }
  * @param {object|null} existingEntry - Existing entry to update, or null for new
  * @returns {Promise<object>} The written entry (with uid), usable as existingEntry for subsequent calls
  */
-export async function writeEntry(keyword, lorebookName, result, existingEntry) {
+export async function writeEntry(keywords, lorebookName, result, existingEntry) {
     const data = await loadWorldInfo(lorebookName);
     if (!data) {
         throw new Error(`Could not load lorebook "${lorebookName}"`);
@@ -80,10 +80,12 @@ export async function writeEntry(keyword, lorebookName, result, existingEntry) {
         const entry = data.entries[existingEntry.uid];
         entry.content = result.content;
         entry.comment = result.comment || entry.comment;
+        // Merge all user-provided keywords + LLM-returned keys
         const keySet = new Set(entry.key.map(k => k.toLowerCase()));
-        for (const k of result.key) {
+        for (const k of [...keywords, ...result.key]) {
             if (!keySet.has(k.toLowerCase())) {
                 entry.key.push(k);
+                keySet.add(k.toLowerCase());
             }
         }
         if (result.keysecondary?.length) {
@@ -101,9 +103,18 @@ export async function writeEntry(keyword, lorebookName, result, existingEntry) {
         if (!newEntry) {
             throw new Error('Failed to create new lorebook entry');
         }
-        newEntry.key = result.key?.length ? result.key : [keyword];
+        // Start with user-provided keywords, then merge any extras from LLM
+        const keySet = new Set(keywords.map(k => k.toLowerCase()));
+        const allKeys = [...keywords];
+        for (const k of (result.key || [])) {
+            if (!keySet.has(k.toLowerCase())) {
+                allKeys.push(k);
+                keySet.add(k.toLowerCase());
+            }
+        }
+        newEntry.key = allKeys;
         newEntry.keysecondary = result.keysecondary || [];
-        newEntry.comment = result.comment || keyword;
+        newEntry.comment = result.comment || keywords[0];
         newEntry.content = result.content;
 
         const uid = Object.keys(data.entries).find(k => data.entries[k] === newEntry);

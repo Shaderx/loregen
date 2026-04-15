@@ -30,15 +30,46 @@ function resolveProfileId(settingKey) {
 
 const MAX_TOKENS = 8192;
 
+let _streamUpdateScheduled = false;
+let _pendingReasoning = '';
+let _pendingText = '';
+
 /**
- * Execute a single LLM request against a profile with streaming.
- * Streams output to the extension console in real-time.
+ * Throttle console DOM updates to at most one per animation frame,
+ * preventing main-thread contention during fast streams.
+ */
+function scheduleConsoleUpdate(reasoning, text) {
+    _pendingReasoning = reasoning;
+    _pendingText = text;
+    if (!_streamUpdateScheduled) {
+        _streamUpdateScheduled = true;
+        requestAnimationFrame(() => {
+            _streamUpdateScheduled = false;
+            updateConsoleStream(_pendingReasoning, _pendingText);
+        });
+    }
+}
+
+/**
+ * Yield to the browser's main thread so UI events (typing, clicks) can process.
+ * @returns {Promise<void>}
+ */
+function yieldToMain() {
+    return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+/**
+ * Execute a single LLM request against a profile.
+ * Streams output to the console when streaming is enabled.
  * @param {string} profileId
  * @param {Array<{role: string, content: string}>} messages
  * @param {object|undefined} jsonSchema
  * @returns {Promise<string>} Final response content
  */
 async function executeRequest(profileId, messages, jsonSchema) {
+    const settings = getSettings();
+    const useStreaming = settings.streamingEnabled;
+
     const result = await ConnectionManagerRequestService.sendRequest(
         profileId,
         messages,
@@ -46,20 +77,33 @@ async function executeRequest(profileId, messages, jsonSchema) {
         {
             includePreset: true,
             includeInstruct: true,
-            stream: true,
+            stream: useStreaming,
         },
         jsonSchema ? { jsonSchema } : {},
     );
+
+    const showConsole = settings.consoleOutputEnabled;
 
     // Streaming: result is a generator factory function
     if (typeof result === 'function') {
         const generator = result();
         let finalText = '';
         let finalReasoning = '';
+        let chunkCount = 0;
 
         for await (const chunk of generator) {
             finalText = chunk.text || '';
             finalReasoning = chunk.state?.reasoning || '';
+            if (showConsole && useStreaming) {
+                scheduleConsoleUpdate(finalReasoning, finalText);
+            }
+            // Yield to main thread every 20 chunks so typing/UI stays responsive
+            if (++chunkCount % 20 === 0) {
+                await yieldToMain();
+            }
+        }
+
+        if (showConsole) {
             updateConsoleStream(finalReasoning, finalText);
         }
 
@@ -71,7 +115,7 @@ async function executeRequest(profileId, messages, jsonSchema) {
         return content;
     }
 
-    // Non-streaming fallback (some APIs may not support streaming)
+    // Non-streaming fallback
     const content = result && typeof result === 'object' && 'content' in result
         ? result.content
         : result || '';
@@ -80,7 +124,9 @@ async function executeRequest(profileId, messages, jsonSchema) {
         throw new Error('Empty response from LLM');
     }
 
-    updateConsoleStream('', content);
+    if (showConsole) {
+        updateConsoleStream('', content);
+    }
 
     const context = getContext();
     if (context.parseReasoningFromString) {
@@ -156,11 +202,21 @@ function parseResponse(raw) {
 }
 
 /**
+ * Parse a raw keyword input string into an array of trimmed, non-empty keywords.
+ * @param {string} input - Comma-separated keyword string
+ * @returns {string[]} Array of keywords (first is primary)
+ */
+function parseKeywords(input) {
+    return input.split(',').map(k => k.trim()).filter(Boolean);
+}
+
+/**
  * Build the confirmation popup HTML content.
  */
-function buildConfirmHtml({ keyword, lorebookName, isUpdate, totalMatches, newMatches, batchCount, estimatedChars }) {
+function buildConfirmHtml({ keywords, lorebookName, isUpdate, totalMatches, newMatches, batchCount, estimatedChars }) {
+    const keywordDisplay = keywords.map((k, i) => i === 0 ? `<strong>${k}</strong>` : k).join(', ');
     return `<div class="loregen-confirm-content">
-        <div class="confirm-row"><span class="confirm-label">Keyword:</span><span class="confirm-value">${keyword}</span></div>
+        <div class="confirm-row"><span class="confirm-label">Keywords:</span><span class="confirm-value">${keywordDisplay}</span></div>
         <div class="confirm-row"><span class="confirm-label">Target Lorebook:</span><span class="confirm-value">${lorebookName || 'Chat Lorebook'}</span></div>
         <div class="confirm-row"><span class="confirm-label">Mode:</span><span class="confirm-value">${isUpdate ? 'Update existing entry' : 'New entry'}</span></div>
         <div class="confirm-row"><span class="confirm-label">Total keyword matches:</span><span class="confirm-value">${totalMatches}</span></div>
@@ -189,10 +245,17 @@ function buildMultiMatchHtml(entries) {
 }
 
 /**
- * Main entry point: run LoreGen for a keyword.
- * @param {string} keyword
+ * Main entry point: run LoreGen for a keyword input (comma-separated for aliases).
+ * @param {string} keywordInput - Raw input, e.g. "Ashley, Ash"
  */
-export async function runLoreGen(keyword) {
+export async function runLoreGen(keywordInput) {
+    const keywords = parseKeywords(keywordInput);
+    if (keywords.length === 0) {
+        toastr.warning('No valid keywords provided.');
+        return;
+    }
+
+    const primaryKeyword = keywords[0];
     const settings = getSettings();
     const context = getContext();
 
@@ -203,10 +266,10 @@ export async function runLoreGen(keyword) {
 
     setStatus('Scanning messages...');
 
-    const scanResult = scanMessages(keyword, { contextWindow: settings.contextWindow });
+    const scanResult = scanMessages(keywords, { contextWindow: settings.contextWindow });
 
     if (scanResult.newMatches === 0) {
-        toastr.info(`No new messages containing "${keyword}" to process.`);
+        toastr.info(`No new messages containing "${keywords.join(', ')}" to process.`);
         setStatus('');
         return;
     }
@@ -219,8 +282,8 @@ export async function runLoreGen(keyword) {
         return;
     }
 
-    // Check for existing entry
-    const existingEntries = await findExistingEntry(keyword, lorebookName);
+    // Check for existing entry (matches any of the keywords)
+    const existingEntries = await findExistingEntry(keywords, lorebookName);
     let targetEntry = null;
     let isUpdate = false;
 
@@ -248,7 +311,7 @@ export async function runLoreGen(keyword) {
 
     // Confirmation popup
     const confirmHtml = buildConfirmHtml({
-        keyword,
+        keywords,
         lorebookName,
         isUpdate,
         totalMatches: scanResult.totalMatches,
@@ -269,13 +332,19 @@ export async function runLoreGen(keyword) {
     let currentContent = isUpdate ? (targetEntry?.content || '') : '';
     let totalProcessed = 0;
 
-    clearConsole();
-    consoleInfo(`Extracting lore for "${keyword}" — ${batches.length} batch(es)`);
+    const showConsole = settings.consoleOutputEnabled;
+
+    if (showConsole) {
+        clearConsole();
+        consoleInfo(`Extracting lore for "${keywords.join(', ')}" — ${batches.length} batch(es)`);
+    }
 
     for (let i = 0; i < batches.length; i++) {
         const batch = batches[i];
         setStatus(`Processing batch ${i + 1}/${batches.length}...`);
-        consoleInfo(`--- Batch ${i + 1}/${batches.length} (${batch.indices.length} messages) ---`);
+        if (showConsole) {
+            consoleInfo(`--- Batch ${i + 1}/${batches.length} (${batch.indices.length} messages) ---`);
+        }
 
         if (batches.length > 1) {
             toastr.info(`LoreGen: Processing batch ${i + 1} of ${batches.length}...`);
@@ -283,7 +352,7 @@ export async function runLoreGen(keyword) {
 
         const systemPrompt = buildSystemPrompt();
         const userPrompt = buildUserPrompt({
-            keyword,
+            keywords,
             messagesText: batch.text,
             existingContent: currentContent || undefined,
             maxEntrySize: settings.maxEntrySize,
@@ -324,7 +393,7 @@ export async function runLoreGen(keyword) {
         // Save entry to lorebook after each batch
         setStatus(`Saving batch ${i + 1}/${batches.length} to lorebook...`);
         try {
-            targetEntry = await writeEntry(keyword, lorebookName, batchResult, targetEntry);
+            targetEntry = await writeEntry(keywords, lorebookName, batchResult, targetEntry);
             isUpdate = true;
         } catch (writeErr) {
             const saved = totalProcessed > 0 ? ` (${totalProcessed} messages from earlier batches were saved)` : '';
@@ -333,26 +402,35 @@ export async function runLoreGen(keyword) {
             return;
         }
 
-        // Mark this batch's messages as processed and persist immediately
-        markProcessed(keyword, batch.indices);
+        // Mark this batch's messages as processed under the primary keyword
+        markProcessed(primaryKeyword, batch.indices);
         await saveChatConditional();
         totalProcessed += batch.indices.length;
-        consoleInfo(`Batch ${i + 1} saved (${batch.indices.length} messages committed)`);
+        if (showConsole) {
+            consoleInfo(`Batch ${i + 1} saved (${batch.indices.length} messages committed)`);
+        }
     }
 
     refreshKeywordHistory();
     setStatus('');
-    consoleInfo(`Done — ${isUpdate ? 'updated' : 'created'} entry for "${keyword}" (${totalProcessed} messages processed)`);
-    toastr.success(`LoreGen: ${isUpdate ? 'Updated' : 'Created'} entry for "${keyword}" (${totalProcessed} messages processed)`);
+    if (showConsole) {
+        consoleInfo(`Done — ${isUpdate ? 'updated' : 'created'} entry for "${primaryKeyword}" (${totalProcessed} messages processed)`);
+    }
+    toastr.success(`LoreGen: ${isUpdate ? 'Updated' : 'Created'} entry for "${primaryKeyword}" (${totalProcessed} messages processed)`);
 }
 
 /**
- * Reset processed message history for a keyword.
- * @param {string} keyword
+ * Reset processed message history for a keyword (uses primary keyword from comma-separated input).
+ * @param {string} keywordInput
  */
-export async function resetKeyword(keyword) {
-    clearProcessed(keyword);
+export async function resetKeyword(keywordInput) {
+    const primaryKeyword = parseKeywords(keywordInput)[0];
+    if (!primaryKeyword) {
+        toastr.warning('No valid keyword provided.');
+        return;
+    }
+    clearProcessed(primaryKeyword);
     await saveChatConditional();
     refreshKeywordHistory();
-    toastr.success(`LoreGen: Reset processed history for "${keyword}". Next run will scan all messages.`);
+    toastr.success(`LoreGen: Reset processed history for "${primaryKeyword}". Next run will scan all messages.`);
 }
