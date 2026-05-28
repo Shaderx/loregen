@@ -5,6 +5,7 @@ import { callGenericPopup, POPUP_TYPE } from '../../../../popup.js';
 import { extensionName, defaultSettings } from './constants.js';
 import { scanMessages, batchMessages, markProcessed, clearProcessed } from './scanner.js';
 import { buildSystemPrompt, buildUserPrompt, getJsonSchema } from './prompts.js';
+import { buildDndSystemPrompt, buildDndUserPrompt, getDndJsonSchema } from './dndPrompts.js';
 import { findExistingEntry, writeEntry, resolveTargetLorebook } from './lorebook.js';
 import { refreshKeywordHistory, setStatus, clearConsole, consoleInfo, updateConsoleStream } from './ui.js';
 
@@ -266,7 +267,7 @@ export async function runLoreGen(keywordInput) {
 
     setStatus('Scanning messages...');
 
-    const scanResult = scanMessages(keywords, { contextWindow: settings.contextWindow });
+    const scanResult = scanMessages(keywords, { contextWindow: settings.contextWindow, regexRules: settings.regexRules });
 
     if (scanResult.newMatches === 0) {
         toastr.info(`No new messages containing "${keywords.join(', ')}" to process.`);
@@ -328,7 +329,8 @@ export async function runLoreGen(keywordInput) {
     }
 
     // Process batches sequentially, saving after each one for resilience
-    const jsonSchema = getJsonSchema();
+    const useDnd = settings.dndSheetEnabled;
+    const jsonSchema = useDnd ? getDndJsonSchema() : getJsonSchema();
     let currentContent = isUpdate ? (targetEntry?.content || '') : '';
     let totalProcessed = 0;
 
@@ -336,7 +338,8 @@ export async function runLoreGen(keywordInput) {
 
     if (showConsole) {
         clearConsole();
-        consoleInfo(`Extracting lore for "${keywords.join(', ')}" — ${batches.length} batch(es)`);
+        const modeLabel = useDnd ? 'D&D sheet' : 'lore';
+        consoleInfo(`Extracting ${modeLabel} for "${keywords.join(', ')}" — ${batches.length} batch(es)`);
     }
 
     for (let i = 0; i < batches.length; i++) {
@@ -350,13 +353,24 @@ export async function runLoreGen(keywordInput) {
             toastr.info(`LoreGen: Processing batch ${i + 1} of ${batches.length}...`);
         }
 
-        const systemPrompt = buildSystemPrompt();
-        const userPrompt = buildUserPrompt({
-            keywords,
-            messagesText: batch.text,
-            existingContent: currentContent || undefined,
-            maxEntrySize: settings.maxEntrySize,
-        });
+        let systemPrompt, userPrompt;
+        if (useDnd) {
+            systemPrompt = buildDndSystemPrompt();
+            userPrompt = buildDndUserPrompt({
+                keywords,
+                messagesText: batch.text,
+                existingContent: currentContent || undefined,
+                maxEntrySize: settings.maxEntrySize,
+            });
+        } else {
+            systemPrompt = buildSystemPrompt();
+            userPrompt = buildUserPrompt({
+                keywords,
+                messagesText: batch.text,
+                existingContent: currentContent || undefined,
+                maxEntrySize: settings.maxEntrySize,
+            });
+        }
 
         const messages = [
             { role: 'system', content: systemPrompt },

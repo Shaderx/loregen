@@ -29,6 +29,7 @@ export function loadSettingsUI() {
     $('#loregen_context_window').val(settings.contextWindow);
     $('#loregen_streaming_enabled').prop('checked', settings.streamingEnabled);
     $('#loregen_console_output_enabled').prop('checked', settings.consoleOutputEnabled);
+    $('#loregen_dnd_sheet_enabled').prop('checked', settings.dndSheetEnabled);
 
     // Bind change events
     $('#loregen_max_entry_size').on('change', function () {
@@ -55,6 +56,16 @@ export function loadSettingsUI() {
     $('#loregen_console_output_enabled').on('change', function () {
         setSetting('consoleOutputEnabled', $(this).is(':checked'));
     });
+    $('#loregen_dnd_sheet_enabled').on('change', function () {
+        const enabled = $(this).is(':checked');
+        setSetting('dndSheetEnabled', enabled);
+        if (enabled && parseInt($('#loregen_max_entry_size').val(), 10) < 1000) {
+            $('#loregen_max_entry_size').val(1000).trigger('change');
+        }
+    });
+
+    renderRegexRules();
+    $('#loregen_add_regex').on('click', addRegexRule);
 }
 
 /**
@@ -124,7 +135,24 @@ export function refreshKeywordHistory() {
 
         $item.find('.loregen-rerun-btn').on('click', async () => {
             const { runLoreGen } = await import('./generator.js');
-            runLoreGen(keyword).catch(err => {
+            const { findExistingEntry, resolveTargetLorebook } = await import('./lorebook.js');
+
+            let fullKeywordInput = keyword;
+            try {
+                const lorebookName = await resolveTargetLorebook();
+                if (lorebookName) {
+                    const entries = await findExistingEntry([keyword], lorebookName);
+                    if (entries.length > 0 && Array.isArray(entries[0].key) && entries[0].key.length > 0) {
+                        const entryKeys = entries[0].key;
+                        const primaryFirst = [keyword, ...entryKeys.filter(k => k.toLowerCase() !== keyword.toLowerCase())];
+                        fullKeywordInput = primaryFirst.join(', ');
+                    }
+                }
+            } catch (err) {
+                console.warn('[LoreGen] Could not retrieve entry keywords for re-run, using primary only:', err);
+            }
+
+            runLoreGen(fullKeywordInput).catch(err => {
                 console.error('[LoreGen] Generation failed:', err);
                 toastr.error(`LoreGen error: ${err.message}`);
             });
@@ -167,6 +195,150 @@ export function consoleInfo(text) {
     const $console = $('#loregen_console');
     $console.append(`<div class="info-line">${text}</div>`);
     $console.scrollTop($console[0]?.scrollHeight || 0);
+}
+
+// ── Regex Rules Management ──
+
+function getRegexRules() {
+    const settings = getSettings();
+    return Array.isArray(settings.regexRules) ? settings.regexRules : [];
+}
+
+function saveRegexRules(rules) {
+    setSetting('regexRules', rules);
+}
+
+function addRegexRule() {
+    const rules = getRegexRules();
+    rules.push({
+        id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        name: '',
+        pattern: '',
+        replacement: '',
+        flags: 'gi',
+        enabled: true,
+    });
+    saveRegexRules(rules);
+    renderRegexRules();
+}
+
+function removeRegexRule(id) {
+    const rules = getRegexRules().filter(r => r.id !== id);
+    saveRegexRules(rules);
+    renderRegexRules();
+}
+
+function updateRegexRule(id, field, value) {
+    const rules = getRegexRules();
+    const rule = rules.find(r => r.id === id);
+    if (rule) {
+        rule[field] = value;
+        saveRegexRules(rules);
+    }
+}
+
+function moveRegexRule(id, direction) {
+    const rules = getRegexRules();
+    const idx = rules.findIndex(r => r.id === id);
+    const targetIdx = idx + direction;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= rules.length) return;
+    [rules[idx], rules[targetIdx]] = [rules[targetIdx], rules[idx]];
+    saveRegexRules(rules);
+    renderRegexRules();
+}
+
+function validatePattern(pattern, flags) {
+    try {
+        new RegExp(pattern, flags);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Render all regex rules into the container.
+ */
+function renderRegexRules() {
+    const $container = $('#loregen_regex_rules');
+    $container.empty();
+
+    const rules = getRegexRules();
+    if (rules.length === 0) {
+        $container.append('<span class="loregen-regex-empty">No regex rules configured.</span>');
+        return;
+    }
+
+    for (let i = 0; i < rules.length; i++) {
+        const rule = rules[i];
+        const isValid = !rule.pattern || validatePattern(rule.pattern, rule.flags);
+
+        const $rule = $(`
+            <div class="loregen-regex-rule${rule.enabled ? '' : ' disabled'}" data-id="${rule.id}">
+                <div class="loregen-regex-rule-header">
+                    <label class="checkbox_label loregen-regex-toggle" title="Enable/disable this rule">
+                        <input type="checkbox" class="loregen-regex-enabled" ${rule.enabled ? 'checked' : ''} />
+                    </label>
+                    <input type="text" class="text_pole loregen-regex-name" placeholder="Rule name" value="${(rule.name || '').replace(/"/g, '&quot;')}" />
+                    <div class="loregen-regex-rule-actions">
+                        <button class="menu_button loregen-regex-move-up" title="Move up" ${i === 0 ? 'disabled' : ''}>
+                            <i class="fa-solid fa-chevron-up"></i>
+                        </button>
+                        <button class="menu_button loregen-regex-move-down" title="Move down" ${i === rules.length - 1 ? 'disabled' : ''}>
+                            <i class="fa-solid fa-chevron-down"></i>
+                        </button>
+                        <button class="menu_button loregen-regex-delete" title="Delete rule">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="loregen-regex-rule-body">
+                    <div class="loregen-regex-field">
+                        <label>Pattern</label>
+                        <input type="text" class="text_pole loregen-regex-pattern${isValid ? '' : ' invalid'}" placeholder="Regular expression" value="${(rule.pattern || '').replace(/"/g, '&quot;')}" />
+                    </div>
+                    <div class="loregen-regex-field">
+                        <label>Replace</label>
+                        <input type="text" class="text_pole loregen-regex-replacement" placeholder="Replacement (empty = strip)" value="${(rule.replacement || '').replace(/"/g, '&quot;')}" />
+                    </div>
+                    <div class="loregen-regex-field loregen-regex-flags-field">
+                        <label>Flags</label>
+                        <input type="text" class="text_pole loregen-regex-flags" placeholder="gi" value="${(rule.flags || '').replace(/"/g, '&quot;')}" maxlength="6" />
+                    </div>
+                </div>
+            </div>
+        `);
+
+        const ruleId = rule.id;
+
+        $rule.find('.loregen-regex-enabled').on('change', function () {
+            updateRegexRule(ruleId, 'enabled', $(this).is(':checked'));
+            $rule.toggleClass('disabled', !$(this).is(':checked'));
+        });
+        $rule.find('.loregen-regex-name').on('input', function () {
+            updateRegexRule(ruleId, 'name', $(this).val());
+        });
+        $rule.find('.loregen-regex-pattern').on('input', function () {
+            const val = $(this).val();
+            const flags = $rule.find('.loregen-regex-flags').val() || '';
+            $(this).toggleClass('invalid', val && !validatePattern(val, flags));
+            updateRegexRule(ruleId, 'pattern', val);
+        });
+        $rule.find('.loregen-regex-replacement').on('input', function () {
+            updateRegexRule(ruleId, 'replacement', $(this).val());
+        });
+        $rule.find('.loregen-regex-flags').on('input', function () {
+            const val = $(this).val();
+            const pattern = $rule.find('.loregen-regex-pattern').val() || '';
+            $rule.find('.loregen-regex-pattern').toggleClass('invalid', pattern && !validatePattern(pattern, val));
+            updateRegexRule(ruleId, 'flags', val);
+        });
+        $rule.find('.loregen-regex-move-up').on('click', () => moveRegexRule(ruleId, -1));
+        $rule.find('.loregen-regex-move-down').on('click', () => moveRegexRule(ruleId, 1));
+        $rule.find('.loregen-regex-delete').on('click', () => removeRegexRule(ruleId));
+
+        $container.append($rule);
+    }
 }
 
 /**

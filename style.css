@@ -120,6 +120,118 @@
     font-style: italic;
 }
 
+/* Regex Rules */
+
+.loregen-regex-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.loregen-regex-content {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.loregen-regex-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.loregen-regex-hint {
+    font-size: 0.75em;
+    opacity: 0.5;
+    font-style: italic;
+}
+
+.loregen-regex-rules {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.loregen-regex-empty {
+    opacity: 0.5;
+    font-size: 0.85em;
+}
+
+.loregen-regex-rule {
+    border: 1px solid var(--SmartThemeBorderColor, #333);
+    border-radius: 6px;
+    padding: 8px;
+    background: var(--SmartThemeBlurTintColor);
+    transition: opacity 0.15s;
+}
+
+.loregen-regex-rule.disabled {
+    opacity: 0.5;
+}
+
+.loregen-regex-rule-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+
+.loregen-regex-toggle {
+    flex-shrink: 0;
+}
+
+.loregen-regex-name {
+    flex: 1;
+    font-size: 0.85em;
+}
+
+.loregen-regex-rule-actions {
+    display: flex;
+    gap: 2px;
+    flex-shrink: 0;
+}
+
+.loregen-regex-rule-actions button {
+    padding: 2px 5px;
+    font-size: 0.75em;
+}
+
+.loregen-regex-rule-body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.loregen-regex-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.loregen-regex-field label {
+    min-width: 55px;
+    font-size: 0.8em;
+    opacity: 0.7;
+}
+
+.loregen-regex-field input {
+    flex: 1;
+    font-size: 0.85em;
+    font-family: monospace;
+}
+
+.loregen-regex-flags-field input {
+    max-width: 60px;
+}
+
+.loregen-regex-pattern.invalid {
+    border-color: var(--SmartThemeFatalColor, #e74c3c) !important;
+    box-shadow: 0 0 0 1px var(--SmartThemeFatalColor, #e74c3c);
+}
+
 .loregen-confirm-content {
     display: flex;
     flex-direction: column;

@@ -52,6 +52,12 @@
                     Show LLM output in console
                 </label>
             </div>
+            <div class="loregen-setting-row">
+                <label class="checkbox_label" for="loregen_dnd_sheet_enabled">
+                    <input id="loregen_dnd_sheet_enabled" type="checkbox" />
+                    Generate D&amp;D 2024 Character Sheet
+                </label>
+            </div>
 
             <!-- Max entry size -->
             <div class="loregen-setting-row">
@@ -69,6 +75,27 @@
             <div class="loregen-setting-row">
                 <label for="loregen_context_window">Context Window (msgs before/after)</label>
                 <input id="loregen_context_window" type="number" class="text_pole" min="0" max="10" step="1" />
+            </div>
+
+            <hr />
+
+            <!-- Regex rules -->
+            <div class="loregen-regex-section inline-drawer">
+                <div class="inline-drawer-toggle inline-drawer-header loregen-regex-header">
+                    <small>Message Regex Rules</small>
+                    <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+                </div>
+                <div class="inline-drawer-content loregen-regex-content">
+                    <div class="loregen-regex-toolbar">
+                        <div class="loregen-regex-hint">
+                            Rules are applied in order to message text before sending to the LLM.
+                        </div>
+                        <button id="loregen_add_regex" class="menu_button" title="Add a new regex rule" style="padding:2px 6px; font-size:0.75em;">
+                            <i class="fa-solid fa-plus"></i> Add
+                        </button>
+                    </div>
+                    <div id="loregen_regex_rules" class="loregen-regex-rules"></div>
+                </div>
             </div>
 
             <hr />

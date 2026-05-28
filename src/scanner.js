@@ -44,28 +44,41 @@ function formatMessage(msg, idx) {
 }
 
 /**
- * Build a combined word-boundary regex that matches any of the given keywords.
- * Also matches possessive forms (e.g. "Ash's") since \b treats apostrophes as word boundaries.
+ * Strip HTML tags from text, returning plain content for keyword matching.
+ * @param {string} text
+ * @returns {string}
+ */
+function stripHtml(text) {
+    return text.replace(/<[^>]*>/g, ' ');
+}
+
+/**
+ * Build a combined word-boundary regex that matches any of the given keywords
+ * at the start of a word. Only a leading \b is used so keywords act as prefixes —
+ * e.g. "Tika" matches "Tikaani" and "Tikaani's" but not "antikaani".
  * @param {string[]} keywords
  * @returns {RegExp}
  */
 function buildKeywordRegex(keywords) {
     const escaped = keywords.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const pattern = escaped.length === 1
-        ? `\\b${escaped[0]}\\b`
-        : `\\b(?:${escaped.join('|')})\\b`;
+        ? `\\b${escaped[0]}`
+        : `\\b(?:${escaped.join('|')})`;
     return new RegExp(pattern, 'i');
 }
 
 /**
  * Scan chat messages for keywords, respecting processed-message history and context window.
+ * When regexRules are provided, they are applied to each message's text after formatting
+ * so that downstream batching and char estimates reflect the post-regex content.
  *
  * @param {string[]} keywords - Keywords to scan for (first is primary, used for processed-message tracking)
  * @param {object} options
  * @param {number} options.contextWindow - Messages before/after each match to include
+ * @param {Array<{pattern: string, replacement: string, flags: string, enabled: boolean}>} [options.regexRules] - Regex rules to apply to each message
  * @returns {{ messages: Array<{idx: number, text: string}>, matchIndices: number[], totalMatches: number, newMatches: number, formattedText: string }}
  */
-export function scanMessages(keywords, { contextWindow = 1 } = {}) {
+export function scanMessages(keywords, { contextWindow = 1, regexRules } = {}) {
     const context = getContext();
     const chat = context.chat || [];
     const primaryKeyword = keywords[0];
@@ -76,7 +89,7 @@ export function scanMessages(keywords, { contextWindow = 1 } = {}) {
     for (let i = 0; i < chat.length; i++) {
         const msg = chat[i];
         if (!msg || !msg.mes) continue;
-        if (wordRegex.test(msg.mes)) {
+        if (wordRegex.test(stripHtml(msg.mes))) {
             if (!processedSet.has(i)) {
                 matchIndices.push(i);
             }
@@ -95,16 +108,17 @@ export function scanMessages(keywords, { contextWindow = 1 } = {}) {
 
     const sortedIndices = [...includeSet].sort((a, b) => a - b);
 
-    const messages = sortedIndices.map(idx => ({
-        idx,
-        text: formatMessage(chat[idx], idx),
-    }));
+    const messages = sortedIndices.map(idx => {
+        let text = formatMessage(chat[idx], idx);
+        text = applyRegexRules(text, regexRules);
+        return { idx, text };
+    });
 
     const formattedText = messages.map(m => m.text).join('\n');
 
     let totalMatches = 0;
     for (let i = 0; i < chat.length; i++) {
-        if (chat[i]?.mes && wordRegex.test(chat[i].mes)) {
+        if (chat[i]?.mes && wordRegex.test(stripHtml(chat[i].mes))) {
             totalMatches++;
         }
     }
@@ -182,6 +196,27 @@ export function markProcessed(keyword, indices) {
 export function clearProcessed(keyword) {
     const meta = getLoreGenMetadata();
     delete meta.processed[keyword];
+}
+
+/**
+ * Apply regex rules to a text string, executing each enabled rule in order.
+ * @param {string} text - The text to transform
+ * @param {Array<{pattern: string, replacement: string, flags: string, enabled: boolean}>} rules
+ * @returns {string} Transformed text
+ */
+export function applyRegexRules(text, rules) {
+    if (!Array.isArray(rules) || rules.length === 0) return text;
+    let result = text;
+    for (const rule of rules) {
+        if (!rule.enabled || !rule.pattern) continue;
+        try {
+            const regex = new RegExp(rule.pattern, rule.flags || 'g');
+            result = result.replace(regex, rule.replacement ?? '');
+        } catch (e) {
+            console.warn(`[LoreGen] Invalid regex rule "${rule.name || rule.pattern}":`, e.message);
+        }
+    }
+    return result;
 }
 
 /**
