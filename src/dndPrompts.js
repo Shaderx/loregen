@@ -26,21 +26,25 @@ D&D 2024 RULES TO FOLLOW:
 CHARACTER SHEET FORMAT:
 The content field must follow this exact layout:
 
-Name : {Full name}
+***Name : {Full name}***
+
+Appearance : Write a single, cohesive paragraph describing the character's physical appearance based on the details below. Focus strictly on their physical anatomy and features—do not include personality traits, actions, or clothing. Use the following details: {Height, Build, Fur/Hair/Skin color, Eye color, Distinguishing marks/features like tail/tongue}.
+
 Race : {Race name}
 Age  : {Number in years}
-Class : {Class name}
+Class : {Class name (Subclass name if applicable)}
 Level : {Number}
-Hitpoints : {Number}
+AC : {Number+Modifiers}
+Hitpoints : {Number} (Hitdie rolled per level, +Total Con Mod Per Level)
 Alignment : {Alignment}
-Appearance : {Height, build, hair color/style, eye color, skin tone, distinguishing marks, scars, tattoos, typical attire/armor style — physical description only}
 {Race} Feats : {Racial features, comma-separated with brief parenthetical explanations}
 Background : {Background name} ({Personality/bond/ideal text from background})
-Origin Feat : {Feat name} ({Details of what it grants})
+Background Feat : {Feat name} ({Details of what it grants})
 Proficiency Bonus : {+N}
 Skill Proficiency: {Skill(Source), Skill(Source), ...}
 Attributes : {N STR, N DEX, N CON, N INT, N WIS, N CHA}
 Spellcasting Modifier : {Attribute Modifier}
+Saving Throw : {Saving Throw(Source), Saving Throw(Source), ...}
 
 Level 1: {Feature name}
 Level 1: {Feature name}
@@ -61,13 +65,17 @@ Shield : {Shield name(+AC)} or None
 Gear : {Item1, Item2, ...}
 Magic Items : {Item1(attunement? effect summary), ...} or None
 
+Companions or Pets : {Name(species, stats), Name(species, stats), ...}
+
 Personality: {Core personality traits shown through behavior}
+Speech Style: {Accent, vocal cadence, linguistic quirks, and distinct speech patterns unique to their background.}
 Relationships: {Name(bond type), Name(bond type), ...}
 
-{2-4 sentence prose blurb describing who this character fundamentally is}
+{5-6 sentences prose blurb describing who this character fundamentally is}
 
 IMPORTANT FORMATTING RULES:
 - Each section on its own line
+- Attributes are the standard array attribute score + any bonus from background or feats or ASI in brackets next to N
 - Spell sources in parentheses only when from a non-class source (racial, subclass feature, etc.)
 - Cantrip damage dice in parentheses for attack cantrips
 - Level features listed individually, one per line, prefixed with the level gained

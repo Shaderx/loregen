@@ -124,6 +124,9 @@ export function refreshKeywordHistory() {
             <div class="loregen-keyword-item">
                 <span class="keyword-name">${keyword}</span>
                 <span class="keyword-count">${count} msgs</span>
+                <button class="menu_button loregen-update-btn" title="Update entry with newer messages">
+                    <i class="fa-solid fa-rotate"></i> Update
+                </button>
                 <button class="menu_button loregen-rerun-btn" title="Re-run LoreGen for this keyword">
                     <i class="fa-solid fa-rotate-right"></i>
                 </button>
@@ -133,10 +136,8 @@ export function refreshKeywordHistory() {
             </div>
         `);
 
-        $item.find('.loregen-rerun-btn').on('click', async () => {
-            const { runLoreGen } = await import('./generator.js');
+        async function resolveFullKeywordInput() {
             const { findExistingEntry, resolveTargetLorebook } = await import('./lorebook.js');
-
             let fullKeywordInput = keyword;
             try {
                 const lorebookName = await resolveTargetLorebook();
@@ -149,11 +150,25 @@ export function refreshKeywordHistory() {
                     }
                 }
             } catch (err) {
-                console.warn('[LoreGen] Could not retrieve entry keywords for re-run, using primary only:', err);
+                console.warn('[LoreGen] Could not retrieve entry keywords, using primary only:', err);
             }
+            return fullKeywordInput;
+        }
 
+        $item.find('.loregen-update-btn').on('click', async () => {
+            const { runLoreGen } = await import('./generator.js');
+            const fullKeywordInput = await resolveFullKeywordInput();
             runLoreGen(fullKeywordInput).catch(err => {
-                console.error('[LoreGen] Generation failed:', err);
+                console.error('[LoreGen] Update failed:', err);
+                toastr.error(`LoreGen error: ${err.message}`);
+            });
+        });
+
+        $item.find('.loregen-rerun-btn').on('click', async () => {
+            const { runLoreGen } = await import('./generator.js');
+            const fullKeywordInput = await resolveFullKeywordInput();
+            runLoreGen(fullKeywordInput, { forceNew: true }).catch(err => {
+                console.error('[LoreGen] Re-generation failed:', err);
                 toastr.error(`LoreGen error: ${err.message}`);
             });
         });

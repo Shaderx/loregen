@@ -83,6 +83,11 @@
     font-size: 0.8em;
 }
 
+.loregen-keyword-item .loregen-update-btn {
+    font-size: 0.75em;
+    gap: 3px;
+}
+
 .loregen-console {
     background: var(--SmartThemeBlurTintColor, #1a1a2e);
     border: 1px solid var(--SmartThemeBorderColor, #333);

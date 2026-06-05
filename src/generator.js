@@ -139,30 +139,44 @@ async function executeRequest(profileId, messages, jsonSchema) {
 }
 
 /**
- * Call LLM with primary + backup failover.
+ * Execute a request and parse the JSON response, with automatic failover
+ * to the backup profile on either request failure or invalid JSON response.
+ * Always starts with the primary profile so each batch gets a fresh attempt.
  * @param {Array<{role: string, content: string}>} messages
  * @param {object|undefined} jsonSchema
- * @returns {Promise<string>}
+ * @returns {Promise<object>} Parsed entry data
  */
-async function callLLM(messages, jsonSchema) {
+async function processWithFailover(messages, jsonSchema) {
     const primaryId = resolveProfileId('extractionProfile');
     if (!primaryId) {
         throw new Error('No connection profile available. Configure a profile in Connection Manager or LoreGen settings.');
     }
 
+    const backupId = resolveProfileId('backupProfile');
+    const hasBackup = backupId && backupId !== primaryId;
+    let usedBackup = false;
+
+    let response;
     try {
-        return await executeRequest(primaryId, messages, jsonSchema);
-    } catch (primaryError) {
-        const backupId = resolveProfileId('backupProfile');
-        if (backupId && backupId !== primaryId) {
-            console.log('[LoreGen] Primary profile failed, trying backup...');
-            try {
-                return await executeRequest(backupId, messages, jsonSchema);
-            } catch (backupError) {
-                console.error('[LoreGen] Backup profile also failed:', backupError);
-            }
+        response = await executeRequest(primaryId, messages, jsonSchema);
+    } catch (requestErr) {
+        if (hasBackup) {
+            consoleInfo('Primary request failed, switching to backup profile...');
+            response = await executeRequest(backupId, messages, jsonSchema);
+            usedBackup = true;
+        } else {
+            throw requestErr;
         }
-        throw primaryError;
+    }
+
+    try {
+        return parseResponse(response);
+    } catch (parseErr) {
+        if (usedBackup || !hasBackup) throw parseErr;
+
+        consoleInfo('Response not valid JSON, switching to backup profile...');
+        const backupResponse = await executeRequest(backupId, messages, jsonSchema);
+        return parseResponse(backupResponse);
     }
 }
 
@@ -214,12 +228,12 @@ function parseKeywords(input) {
 /**
  * Build the confirmation popup HTML content.
  */
-function buildConfirmHtml({ keywords, lorebookName, isUpdate, totalMatches, newMatches, batchCount, estimatedChars }) {
+function buildConfirmHtml({ keywords, lorebookName, mode, totalMatches, newMatches, batchCount, estimatedChars }) {
     const keywordDisplay = keywords.map((k, i) => i === 0 ? `<strong>${k}</strong>` : k).join(', ');
     return `<div class="loregen-confirm-content">
         <div class="confirm-row"><span class="confirm-label">Keywords:</span><span class="confirm-value">${keywordDisplay}</span></div>
         <div class="confirm-row"><span class="confirm-label">Target Lorebook:</span><span class="confirm-value">${lorebookName || 'Chat Lorebook'}</span></div>
-        <div class="confirm-row"><span class="confirm-label">Mode:</span><span class="confirm-value">${isUpdate ? 'Update existing entry' : 'New entry'}</span></div>
+        <div class="confirm-row"><span class="confirm-label">Mode:</span><span class="confirm-value">${mode}</span></div>
         <div class="confirm-row"><span class="confirm-label">Total keyword matches:</span><span class="confirm-value">${totalMatches}</span></div>
         <div class="confirm-row"><span class="confirm-label">New messages to process:</span><span class="confirm-value">${newMatches}</span></div>
         <div class="confirm-row"><span class="confirm-label">LLM batches:</span><span class="confirm-value">${batchCount}</span></div>
@@ -248,8 +262,11 @@ function buildMultiMatchHtml(entries) {
 /**
  * Main entry point: run LoreGen for a keyword input (comma-separated for aliases).
  * @param {string} keywordInput - Raw input, e.g. "Ashley, Ash"
+ * @param {object} [options]
+ * @param {boolean} [options.forceNew] - When true, clears processed history and regenerates
+ *   the entry from scratch (ignores existing content). The entry itself is kept so keywords are preserved.
  */
-export async function runLoreGen(keywordInput) {
+export async function runLoreGen(keywordInput, options = {}) {
     const keywords = parseKeywords(keywordInput);
     if (keywords.length === 0) {
         toastr.warning('No valid keywords provided.');
@@ -263,6 +280,11 @@ export async function runLoreGen(keywordInput) {
     if (!context.chat || context.chat.length === 0) {
         toastr.warning('No chat messages to scan.');
         return;
+    }
+
+    if (options.forceNew) {
+        clearProcessed(primaryKeyword);
+        await saveChatConditional();
     }
 
     setStatus('Scanning messages...');
@@ -311,10 +333,14 @@ export async function runLoreGen(keywordInput) {
     const totalChars = scanResult.messages.reduce((sum, m) => sum + m.text.length, 0);
 
     // Confirmation popup
+    const mode = options.forceNew
+        ? 'Re-generate entry (fresh)'
+        : (isUpdate ? 'Update existing entry' : 'New entry');
+
     const confirmHtml = buildConfirmHtml({
         keywords,
         lorebookName,
-        isUpdate,
+        mode,
         totalMatches: scanResult.totalMatches,
         newMatches: scanResult.newMatches,
         batchCount: batches.length,
@@ -331,7 +357,7 @@ export async function runLoreGen(keywordInput) {
     // Process batches sequentially, saving after each one for resilience
     const useDnd = settings.dndSheetEnabled;
     const jsonSchema = useDnd ? getDndJsonSchema() : getJsonSchema();
-    let currentContent = isUpdate ? (targetEntry?.content || '') : '';
+    let currentContent = (isUpdate && !options.forceNew) ? (targetEntry?.content || '') : '';
     let totalProcessed = 0;
 
     const showConsole = settings.consoleOutputEnabled;
@@ -377,32 +403,22 @@ export async function runLoreGen(keywordInput) {
             { role: 'user', content: userPrompt },
         ];
 
-        let response;
+        let batchResult;
         try {
-            response = await callLLM(messages, jsonSchema);
+            batchResult = await processWithFailover(messages, jsonSchema);
         } catch (err) {
             console.warn('[LoreGen] First attempt failed, retrying...', err);
             try {
-                response = await callLLM(messages, jsonSchema);
+                batchResult = await processWithFailover(messages, jsonSchema);
             } catch (retryErr) {
+                console.error('[LoreGen] Retry also failed:', retryErr);
                 const saved = totalProcessed > 0 ? ` (${totalProcessed} messages from earlier batches were saved)` : '';
                 toastr.error(`LoreGen failed on batch ${i + 1}/${batches.length}: ${retryErr.message}${saved}`);
                 setStatus('Error');
                 return;
             }
         }
-
-        let batchResult;
-        try {
-            batchResult = parseResponse(response);
-            currentContent = batchResult.content;
-        } catch (parseErr) {
-            console.error('[LoreGen] Parse error:', parseErr, 'Raw:', response);
-            const saved = totalProcessed > 0 ? ` (${totalProcessed} messages from earlier batches were saved)` : '';
-            toastr.error(`Failed to parse LLM response for batch ${i + 1}/${batches.length}: ${parseErr.message}${saved}`);
-            setStatus('Error');
-            return;
-        }
+        currentContent = batchResult.content;
 
         // Save entry to lorebook after each batch
         setStatus(`Saving batch ${i + 1}/${batches.length} to lorebook...`);

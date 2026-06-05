@@ -85,16 +85,18 @@
                     <small>Message Regex Rules</small>
                     <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
                 </div>
-                <div class="inline-drawer-content loregen-regex-content">
-                    <div class="loregen-regex-toolbar">
-                        <div class="loregen-regex-hint">
-                            Rules are applied in order to message text before sending to the LLM.
+                <div class="inline-drawer-content">
+                    <div class="loregen-regex-content">
+                        <div class="loregen-regex-toolbar">
+                            <div class="loregen-regex-hint">
+                                Rules are applied in order to message text before sending to the LLM.
+                            </div>
+                            <button id="loregen_add_regex" class="menu_button" title="Add a new regex rule" style="padding:2px 6px; font-size:0.75em;">
+                                <i class="fa-solid fa-plus"></i> Add
+                            </button>
                         </div>
-                        <button id="loregen_add_regex" class="menu_button" title="Add a new regex rule" style="padding:2px 6px; font-size:0.75em;">
-                            <i class="fa-solid fa-plus"></i> Add
-                        </button>
+                        <div id="loregen_regex_rules" class="loregen-regex-rules"></div>
                     </div>
-                    <div id="loregen_regex_rules" class="loregen-regex-rules"></div>
                 </div>
             </div>
 
